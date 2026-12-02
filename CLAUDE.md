@@ -8,12 +8,12 @@ Project memory for Claude Code in this repository. Keep it short, accurate and c
 
 ## What this repo is
 
-"Sign in with Google / Microsoft / GitHub / Apple" for Strutvane apps (Laravel Socialite). An **add-on**: depends only on `@strutvane/framework` (peer + dev, `^0.2.0-next.0`) through its public subpaths, never on `@strutvane/auth` or any other add-on. The identity side is reached only through the `SocialAccounts` contract (`SocialAccountsToken`).
+"Sign in with Google / Microsoft / GitHub / Apple" for Strutvane apps (Laravel Socialite). An **add-on**: depends only on `@strutvane/framework` (peer `^0.2.0-next.6` + dev `0.2.0-next.6`) through its public subpaths, never on `@strutvane/auth` or any other add-on. The identity side is reached only through the `SocialAccounts` contract (`SocialAccountsToken`).
 
 ## Status
 
-- Branch `v2/social-login`, version `0.2.0-next.0` (Changesets pre mode `next`), not on npm. See `NEXT.md` and `RELEASE-READINESS.md`.
-- Dev-depends on the published `@strutvane/framework` 0.2.0-next.1 (lockfile from the registry; `npm ci` works). Never commit `file:`/`link:` specs.
+- `0.2.0-next.0` is live on npm (`latest`). Version **`0.2.0`** (plain 0.x; Changesets pre mode exited 2026-12-02) is prepared on `fix/hardening-2026-11-20` as the fix release. See `NEXT.md` and `RELEASE-READINESS.md`.
+- Dev-depends on the published `@strutvane/framework` 0.2.0-next.6 (lockfile from the registry; `npm ci` works). Never commit `file:`/`link:` specs.
 - `.github/workflows` are not here yet: they come from the strutvane-tooling sync.
 
 ## Code map
@@ -26,7 +26,7 @@ Project memory for Claude Code in this repository. Keep it short, accurate and c
 | `src/providers/*` | One driver per provider (`google`, `microsoft`, `github`, `apple`), shared `oauth.ts` and `profile.ts` |
 | `src/oidc/` | JWKS cache and ID token validation |
 | `src/crypto/` | base64url/random/compare, PKCE, sealer (AES-GCM or framework `Encrypter`), minimal JWS |
-| `src/flow/` | Flow and hand-over cookies; single-use (`ReplayGuard`) |
+| `src/flow/` | Flow and hand-over cookies; single-use (`ReplayGuard`); per-client limits (`rate-limit.ts`); cache store choice and the production rule (`store.ts`) |
 | `src/http/` | Outbound client (timeout, no redirects, size cap); cookies |
 | `src/provider.ts` | Framework provider: `http.onRequest` (`socialLogin.routes`), tokens, config key `socialLogin` |
 | `src/installer.ts`, `src/install/patch.ts` | `node strut install:social-login` |

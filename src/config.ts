@@ -83,6 +83,17 @@ export interface SocialLoginConfig {
   readonly reauthMinutes?: number
   /** Where the browser goes after sign-in (`home`) or a failure (`failure`, gets `?error=<code>`). */
   readonly redirects?: { readonly home?: string; readonly failure?: string }
+  /**
+   * Attempts allowed per client address (IPv6: per `/64`) and route kind (`redirect`, `callback`)
+   * in each window. Default 30 per 60 seconds. There is no switch to turn the limit off.
+   */
+  readonly throttle?: { readonly maxAttempts?: number; readonly decaySeconds?: number }
+  /**
+   * The cache store (a name from `config/cache.ts`) that keeps single-use `state` and the
+   * attempt counters. Default: the cache's default store. Outside `local` and `testing` it must not
+   * be a `memory` store (the boot fails otherwise).
+   */
+  readonly cacheStore?: string
   readonly providers?: {
     readonly google?: GoogleConfig
     readonly microsoft?: MicrosoftConfig
@@ -142,6 +153,10 @@ export interface ResolvedConfig {
   readonly reauthMs: number
   readonly home: string
   readonly failure: string
+  /** Attempts per client bucket and route kind, per window. */
+  readonly throttle: { readonly maxAttempts: number; readonly decaySeconds: number }
+  /** The named cache store, or `undefined` for the cache's default store. */
+  readonly cacheStore: string | undefined
   /** The app's origin (`https://app.example.com`). */
   readonly appOrigin: string
   /** Whether cookies get `Secure` and the `__Host-` prefix (an `https` app URL). */
@@ -436,6 +451,23 @@ export function resolveConfig(raw: unknown, appUrl: string): ResolvedConfig {
   if (typeof reauth !== 'number' || !Number.isInteger(reauth) || reauth < 1 || reauth > 60)
     throw new SocialLoginConfigError('reauthMinutes', 'must be a whole number from 1 to 60')
 
+  const throttleRaw = cfg['throttle'] ?? {}
+  if (!isObject(throttleRaw))
+    throw new SocialLoginConfigError(
+      'throttle',
+      'must be an object like { maxAttempts: 30, decaySeconds: 60 }',
+    )
+  const wholeNumber = (value: unknown, fallback: number, max: number, setting: string): number => {
+    const n = value ?? fallback
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > max)
+      throw new SocialLoginConfigError(setting, `must be a whole number from 1 to ${max}`)
+    return n
+  }
+  const throttle = {
+    maxAttempts: wholeNumber(throttleRaw['maxAttempts'], 30, 10_000, 'throttle.maxAttempts'),
+    decaySeconds: wholeNumber(throttleRaw['decaySeconds'], 60, 3600, 'throttle.decaySeconds'),
+  }
+
   const redirects = cfg['redirects'] ?? {}
   if (!isObject(redirects)) throw new SocialLoginConfigError('redirects', 'must be an object')
   const local = (value: unknown, fallback: string, setting: string): string => {
@@ -470,6 +502,8 @@ export function resolveConfig(raw: unknown, appUrl: string): ResolvedConfig {
     reauthMs: reauth * 60_000,
     home: local(redirects['home'], '/', 'redirects.home'),
     failure: local(redirects['failure'], '/login', 'redirects.failure'),
+    throttle,
+    cacheStore: optionalString(cfg['cacheStore'], 'cacheStore'),
     appOrigin: app.origin,
     secure,
     providers,

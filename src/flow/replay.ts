@@ -8,8 +8,10 @@
  * - {@link cacheReplayGuard} over the framework cache (`CacheManagerToken`): `add` is atomic within
  *   a store, so with the `file` store (one machine) or a shared store (several machines) a value
  *   can be claimed exactly once across processes. The provider uses it whenever a cache is bound.
- * - {@link memoryReplayGuard}: one process only (tests, or an app without a cache), bounded so a
- *   flood of callbacks can't grow it without limit.
+ * - {@link memoryReplayGuard}: one process only, bounded so a flood of callbacks can't grow it
+ *   without limit. Because a full table refuses every claim (it never forgets a live value), the
+ *   provider uses it only when `APP_ENV` is `local` or `testing`; anywhere else the boot requires
+ *   a cache store that is not a `memory` one (`provider.ts`).
  *
  * Only a SHA-256 of the value is stored, never the value itself.
  *

@@ -57,6 +57,16 @@ export {
   type SocialLoginErrorCode,
 } from './errors.ts'
 export {
+  cacheRateLimiter,
+  DEFAULT_RATE_LIMIT,
+  memoryRateLimiter,
+  type RateLimitCacheStore,
+  type RateLimiter,
+  type RateLimitResult,
+  type RateLimitRule,
+  rateLimitBucket,
+} from './flow/rate-limit.ts'
+export {
   cacheReplayGuard,
   memoryReplayGuard,
   type ReplayCacheStore,
@@ -64,10 +74,19 @@ export {
 } from './flow/replay.ts'
 export { FLOW_TTL_MS, type Intent } from './flow/state.ts'
 export {
+  CACHE_STORE_UNKNOWN,
+  cacheDriverOf,
+  type FlowStoreOptions,
+  memoryAllowed,
+  SHARED_CACHE_REQUIRED,
+  selectFlowStore,
+} from './flow/store.ts'
+export {
   createSocialLoginHandler,
   type SocialLogger,
   type SocialLoginHandler,
   type SocialLoginHandlerOptions,
+  type SocialRequestInfo,
 } from './handler.ts'
 export {
   createHttpClient,

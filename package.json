@@ -1,6 +1,6 @@
 {
   "name": "@strutvane/social-login",
-  "version": "0.2.0-next.0",
+  "version": "0.2.0",
   "description": "Sign in with Google, Microsoft, GitHub and Apple for Strutvane apps (Laravel Socialite for TypeScript): OAuth 2.1 / OpenID Connect with PKCE, state and nonce, verified ID tokens and safe account linking.",
   "keywords": [
     "strutvane",
@@ -25,7 +25,7 @@
     "url": "git+https://github.com/vishwajit-vm/strutvane-social-login.git"
   },
   "license": "MIT",
-  "author": "The Strutvane Authors",
+  "author": "Vishwajit Mall",
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -81,12 +81,12 @@
     "test:perf": "vitest run --config vitest.perf.config.ts"
   },
   "peerDependencies": {
-    "@strutvane/framework": "^0.2.0-next.0"
+    "@strutvane/framework": "^0.2.0-next.6"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",
     "@changesets/cli": "3.0.3",
-    "@strutvane/framework": "0.2.0-next.1",
+    "@strutvane/framework": "0.2.0-next.6",
     "@types/node": "24.19.2",
     "@vitest/coverage-v8": "5.1.0",
     "fast-check": "4.10.2",
@@ -108,7 +108,7 @@
       "github",
       "apple"
     ],
-    "compat": "^0.2.0-next.0",
+    "compat": "^0.2.0-next.6",
     "installer": "./dist/installer.mjs",
     "docs": "https://github.com/vishwajit-vm/strutvane-social-login#readme"
   },

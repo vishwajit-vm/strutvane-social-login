@@ -16,6 +16,10 @@
  *   same-site `GET {path}/apple/callback` through a 2-minute sealed cookie, because the session
  *   cookie (`SameSite=Lax`) is not sent on a cross-site `POST`.
  *
+ * Before any work, each request counts against a per-client limit (`flow/rate-limit.ts`: per
+ * address, IPv6 per `/64`, separately for `redirect` and `callback`); over it, the browser goes to
+ * the failure page with `social_rate_limited` and a `Retry-After` header.
+ *
  * Every outcome is a `303` redirect: to the flow's return path on success, or to the failure page
  * with `?error=<code>` (a code from `errors.ts`, nothing else from the request). Responses are
  * `Cache-Control: no-store` and `Referrer-Policy: no-referrer` (the callback URL holds a code), and
@@ -35,6 +39,7 @@ import { randomToken, safeEqual } from './crypto/encoding.ts'
 import { createPkce } from './crypto/pkce.ts'
 import type { Sealer } from './crypto/sealer.ts'
 import { SocialLoginError } from './errors.ts'
+import { type RateLimiter, rateLimitBucket } from './flow/rate-limit.ts'
 import type { ReplayGuard } from './flow/replay.ts'
 import {
   cookieName,
@@ -64,6 +69,8 @@ export interface SocialLoginHandlerOptions {
   readonly drivers: ReadonlyMap<ProviderName, ProviderDriver>
   readonly sealer: Sealer
   readonly replay: ReplayGuard
+  /** Per-client attempt limits for the redirect and callback routes (`flow/rate-limit.ts`). */
+  readonly limiter: RateLimiter
   /** The account contract, resolved per request (`undefined` when nothing is bound: fail closed). */
   readonly accounts: () => SocialAccounts | undefined
   readonly logger: SocialLogger
@@ -71,12 +78,21 @@ export interface SocialLoginHandlerOptions {
   readonly now?: () => number
 }
 
+/** What the host knows about the connection. */
+export interface SocialRequestInfo {
+  /**
+   * The client address (the socket peer, or a trusted proxy's hop as resolved by the framework),
+   * never read from request headers here. Missing: the request counts in a shared bucket.
+   */
+  readonly clientAddress?: string | undefined
+}
+
 /** The handler. */
 export interface SocialLoginHandler {
   /** Is this request for one of the social sign-in routes? */
   matches(request: Request): boolean
   /** Answer it. Never throws. */
-  fetch(request: Request): Promise<Response>
+  fetch(request: Request, info?: SocialRequestInfo): Promise<Response>
 }
 
 /** Largest form post accepted from Apple. */
@@ -126,7 +142,7 @@ function single(params: URLSearchParams, name: string): string | null | undefine
  * if (handler.matches(request)) return handler.fetch(request)
  */
 export function createSocialLoginHandler(options: SocialLoginHandlerOptions): SocialLoginHandler {
-  const { config, drivers, sealer, replay, logger } = options
+  const { config, drivers, sealer, replay, limiter, logger } = options
   const now = options.now ?? Date.now
   const secure = config.secure
 
@@ -397,7 +413,7 @@ export function createSocialLoginHandler(options: SocialLoginHandlerOptions): So
 
   return {
     matches: (request) => config.enabled && route(request) !== undefined,
-    async fetch(request) {
+    async fetch(request, info = {}) {
       const target = route(request)
       if (target === undefined || !config.enabled)
         return new Response(null, { status: 404, headers: baseHeaders() })
@@ -426,6 +442,23 @@ export function createSocialLoginHandler(options: SocialLoginHandlerOptions): So
         const headers = baseHeaders()
         headers.set('allow', allowed.join(', '))
         return new Response(null, { status: 405, headers })
+      }
+      // Counted before any work (cookie, provider round trip, account lookup). A limiter that
+      // fails (cache store down) fails closed through `failure` as an internal error.
+      try {
+        const limit = await limiter.hit(`${target.action}:${rateLimitBucket(info.clientAddress)}`)
+        if (!limit.allowed) {
+          const headers = baseHeaders()
+          if (target.action === 'callback') clear(headers, 'flow', driver.name)
+          headers.set('retry-after', String(limit.retryAfterSeconds))
+          return failure(
+            driver.name,
+            new SocialLoginError('social_rate_limited', `too many ${target.action} requests`),
+            headers,
+          )
+        }
+      } catch (error) {
+        return failure(driver.name, error)
       }
       if (target.action === 'callback')
         return method === 'POST' ? formPost(request, driver) : callback(request, driver)

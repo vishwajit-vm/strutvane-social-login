@@ -156,7 +156,7 @@ const json = (body: unknown, status = 200): Response =>
  * Create a fake provider.
  *
  * @example
- * const idp = createFakeOidcProvider({ clientId: 'app', clientSecret: 'secret' })
+ * const idp = createFakeOidcProvider({ clientId: 'app', clientSecret: 'secret' }) // trufflehog:ignore
  */
 export function createFakeOidcProvider(options: FakeProviderOptions): FakeOidcProvider {
   const issuer = options.issuer ?? 'https://idp.test'

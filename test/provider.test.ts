@@ -54,11 +54,13 @@ function setup(
     settings?: Record<string, unknown>
     bind?: (app: Parameters<Provider['register']>[0]) => void
     env?: Record<string, string | undefined>
+    /** Extra `config/social-login.ts` settings merged over the base ones. */
+    socialLogin?: Record<string, unknown>
   } = {},
 ) {
   const idp = createFakeOidcProvider({
     clientId: 'gid',
-    clientSecret: 'gsecret',
+    clientSecret: 'gsecret', // trufflehog:ignore
     issuer: 'https://google.test',
   })
   const logs: Captured[] = []
@@ -76,8 +78,9 @@ function setup(
       app: { url: 'https://app.test', key: APP_KEY, env: 'testing' },
       socialLogin: {
         registration: true,
+        ...options.socialLogin,
         providers: {
-          google: { clientId: 'gid', clientSecret: 'gsecret', endpoints: { ...idp.endpoints } },
+          google: { clientId: 'gid', clientSecret: 'gsecret', endpoints: { ...idp.endpoints } }, // trufflehog:ignore
           github: { clientId: '', clientSecret: '' },
         },
       },
@@ -85,15 +88,55 @@ function setup(
     },
     providers: [testing, createSocialLoginProvider({ fetch: idp.fetch, env: options.env ?? {} })],
   })
-  const run = async (url: string, cookie?: string) => {
+  const run = async (url: string, cookie?: string, clientAddress?: string) => {
     const payload: HttpRequestHookPayload = {
       request: new Request(url, cookie === undefined ? {} : { headers: { cookie } }),
       actor: null,
       tenant: undefined,
+      ...(clientAddress === undefined ? {} : { clientAddress }),
     }
     return (await app.make(HooksToken).run(HTTP_HOOKS.request, payload)) as HttpRequestHookPayload
   }
   return { app, idp, logs, accounts, run }
+}
+
+/** A cache manager whose stores record what they are asked. */
+function recordingCache(defaultStore: string, storeNames: readonly string[] = [defaultStore]) {
+  const added: string[] = []
+  const counted: string[] = []
+  const used: string[] = []
+  const manager = {
+    defaultStore,
+    storeNames,
+    store: (name?: string) => {
+      used.push(name ?? defaultStore)
+      return {
+        add: async (key: string) => {
+          added.push(key)
+          return true
+        },
+        increment: async (key: string) => {
+          counted.push(key)
+          return 1
+        },
+        ttl: async () => undefined,
+      }
+    },
+  }
+  return { manager, added, counted, used }
+}
+
+/**
+ * The error the provider's boot threw (the kernel wraps it in a ProviderError whose `cause` it is),
+ * or `undefined` when the app boots.
+ */
+async function bootError(app: { boot(): Promise<unknown> }): Promise<unknown> {
+  try {
+    await app.boot()
+    return undefined
+  } catch (error) {
+    return error instanceof Error && error.cause !== undefined ? error.cause : error
+  }
 }
 
 describe('provider on the framework kernel', () => {
@@ -168,10 +211,10 @@ describe('provider on the framework kernel', () => {
     ).toBe('https://env.test/auth/google/callback')
   })
 
-  it('uses the framework encrypter and cache when they are bound', async () => {
+  it('uses the framework encrypter and a file cache store when they are bound', async () => {
     const purposes: string[] = []
-    const added: string[] = []
-    const { app, run, logs } = setup({
+    const cache = recordingCache('file')
+    const { app, run } = setup({
       settings: { app: { url: 'https://app.test', env: 'production' } },
       bind: (a) => {
         a.container.value(SocialAccountsToken, memorySocialAccounts())
@@ -182,32 +225,117 @@ describe('provider on the framework kernel', () => {
           },
           decryptString: (p: string) => Buffer.from(p, 'base64url').toString(),
         } as never)
-        a.container.value(CacheManagerToken, {
-          defaultStore: 'memory',
-          storeNames: ['memory'],
-          store: () => ({
-            add: async (key: string) => {
-              added.push(key)
-              return true
-            },
-          }),
-        } as never)
+        a.container.value(CacheManagerToken, cache.manager as never)
       },
     })
     await app.boot()
-    await run('https://app.test/auth/google/redirect')
+    await run('https://app.test/auth/google/redirect', undefined, '203.0.113.7')
     expect(purposes).toEqual(['strutvane.social-login.flow:google'])
-    expect(logs.some((l) => l.msg.includes('per process'))).toBe(false)
-    await run('https://app.test/auth/google/callback?state=x&code=y')
-    expect(added).toEqual([])
+    await run('https://app.test/auth/google/callback?state=x&code=y', undefined, '203.0.113.7')
+    expect(cache.added).toEqual([])
+    expect(cache.counted).toHaveLength(2)
+    expect(cache.counted.join()).not.toContain('203.0.113.7')
+    expect(cache.used.every((name) => name === 'file')).toBe(true)
   })
 
-  it('warns outside local/testing when no cache is bound', async () => {
-    const { app, logs } = setup({
+  const SHARED = 'social_login_shared_cache_required'
+
+  it.each([
+    ['production', 'production'],
+    ['staging', 'staging'],
+    ['development', 'development'],
+    ['APP_ENV unset (treated as production)', undefined],
+  ])('fails the boot without a cache bound: %s', async (_label, env) => {
+    const { app } = setup({
+      settings: { app: { url: 'https://app.test', key: APP_KEY, ...(env ? { env } : {}) } },
+    })
+    const error = await bootError(app)
+    expect(error).toMatchObject({ code: SHARED })
+    expect(String(Reflect.get(error ?? {}, 'hint'))).toContain('CACHE_STORE=file')
+  })
+
+  it.each([
+    ['the built-in memory store', 'memory', undefined, undefined],
+    [
+      'a store configured with the memory driver',
+      'main',
+      { main: { driver: 'memory' } },
+      undefined,
+    ],
+    ['cacheStore naming a memory store', 'file', { mem: { driver: 'memory' } }, 'mem'],
+  ])('fails the boot in production on %s', async (_label, defaultStore, stores, cacheStore) => {
+    const cache = recordingCache(defaultStore, [defaultStore, 'mem'])
+    const { app } = setup({
+      settings: {
+        app: { url: 'https://app.test', key: APP_KEY, env: 'production' },
+        ...(stores ? { cache: { default: defaultStore, stores } } : {}),
+      },
+      ...(cacheStore ? { socialLogin: { cacheStore } } : {}),
+      bind: (a) => {
+        a.container.value(SocialAccountsToken, memorySocialAccounts())
+        a.container.value(CacheManagerToken, cache.manager as never)
+      },
+    })
+    expect(await bootError(app)).toMatchObject({ code: SHARED })
+  })
+
+  it('cacheStore picks a named store (production on file while the default is memory)', async () => {
+    const cache = recordingCache('memory', ['memory', 'file'])
+    const { app, run } = setup({
       settings: { app: { url: 'https://app.test', key: APP_KEY, env: 'production' } },
+      socialLogin: { cacheStore: 'file' },
+      bind: (a) => {
+        a.container.value(SocialAccountsToken, memorySocialAccounts())
+        a.container.value(CacheManagerToken, cache.manager as never)
+      },
     })
     await app.boot()
-    expect(logs.some((l) => l.msg.includes('per process'))).toBe(true)
+    await run('https://app.test/auth/google/redirect', undefined, '203.0.113.7')
+    expect(cache.used).toEqual(['file'])
+    expect(cache.counted).toHaveLength(1)
+  })
+
+  it('fails the boot when cacheStore names a store the cache does not have', async () => {
+    const cache = recordingCache('file')
+    const { app } = setup({
+      socialLogin: { cacheStore: 'redis' },
+      bind: (a) => {
+        a.container.value(SocialAccountsToken, memorySocialAccounts())
+        a.container.value(CacheManagerToken, cache.manager as never)
+      },
+    })
+    expect(await bootError(app)).toMatchObject({ code: 'social_login_cache_store_unknown' })
+  })
+
+  it.each(['local', 'testing'])('%s runs on process memory without a cache', async (env) => {
+    const { app, run } = setup({
+      settings: { app: { url: 'https://app.test', key: APP_KEY, env } },
+    })
+    await app.boot()
+    expect((await run('https://app.test/auth/google/redirect')).response?.status).toBe(302)
+  })
+
+  it('testing may use a memory cache store', async () => {
+    const cache = recordingCache('memory')
+    const { app } = setup({
+      bind: (a) => {
+        a.container.value(SocialAccountsToken, memorySocialAccounts())
+        a.container.value(CacheManagerToken, cache.manager as never)
+      },
+    })
+    await app.boot()
+    expect(cache.used).toEqual(['memory'])
+  })
+
+  it('limits attempts per clientAddress from the http.onRequest payload', async () => {
+    const { app, run } = setup({ socialLogin: { throttle: { maxAttempts: 1 } } })
+    await app.boot()
+    const url = 'https://app.test/auth/google/redirect'
+    expect((await run(url, undefined, '203.0.113.7')).response?.status).toBe(302)
+    const second = await run(url, undefined, '203.0.113.7')
+    expect(second.response?.headers.get('location')).toContain('error=social_rate_limited')
+    expect(second.response?.headers.get('retry-after')).not.toBeNull()
+    expect((await run(url, undefined, '198.51.100.1')).response?.status).toBe(302)
   })
 
   it('enabled: false registers no hook', async () => {

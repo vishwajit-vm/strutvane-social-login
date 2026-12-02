@@ -29,7 +29,7 @@ const API_VERSION = '2022-11-28'
  * Pick the primary, verified email from a `GET /user/emails` answer.
  *
  * @example
- * primaryEmail([{ email: 'a@b.c', primary: true, verified: true }]) // { email: 'a@b.c', verified: true }
+ * primaryEmail([{ email: 'a@b.test', primary: true, verified: true }]) // { email: 'a@b.test', verified: true }
  */
 export function primaryEmail(list: unknown): { email: string | null; verified: boolean } {
   if (!Array.isArray(list)) return { email: null, verified: false }

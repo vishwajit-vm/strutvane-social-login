@@ -45,31 +45,31 @@ describe('profile helpers', () => {
 
 describe('GitHub', () => {
   it('uses only the primary email, verified only when GitHub says so', () => {
-    expect(primaryEmail([{ email: 'A@b.c', primary: true, verified: true }])).toEqual({
-      email: 'a@b.c',
+    expect(primaryEmail([{ email: 'A@b.test', primary: true, verified: true }])).toEqual({
+      email: 'a@b.test',
       verified: true,
     })
-    expect(primaryEmail([{ email: 'a@b.c', primary: true, verified: false }])).toEqual({
-      email: 'a@b.c',
+    expect(primaryEmail([{ email: 'a@b.test', primary: true, verified: false }])).toEqual({
+      email: 'a@b.test',
       verified: false,
     })
-    expect(primaryEmail([{ email: 'a@b.c', primary: false, verified: true }])).toEqual({
+    expect(primaryEmail([{ email: 'a@b.test', primary: false, verified: true }])).toEqual({
       email: null,
       verified: false,
     })
-    expect(primaryEmail({ email: 'a@b.c' })).toEqual({ email: null, verified: false })
+    expect(primaryEmail({ email: 'a@b.test' })).toEqual({ email: null, verified: false })
     expect(primaryEmail([null, 'x'])).toEqual({ email: null, verified: false })
   })
 
   it('refuses a user without a numeric id, and API errors', async () => {
     const config = resolveConfig(
-      { providers: { github: { clientId: 'c', clientSecret: 's' } } },
+      { providers: { github: { clientId: 'c', clientSecret: 's' } } }, // trufflehog:ignore
       APP,
     )
     const settings = config.providers.get('github')
     if (settings === undefined) throw new Error('setup')
     const answers = [
-      { status: 200, body: { access_token: 't' } },
+      { status: 200, body: { access_token: 't' } }, // trufflehog:ignore
       { status: 200, body: { id: 'not-a-number' } },
     ]
     let i = 0
@@ -94,7 +94,7 @@ describe('GitHub', () => {
         json: async (url) => ({
           status: url.endsWith('/access_token') ? 200 : 401,
           headers: new Headers(),
-          body: { access_token: 't' },
+          body: { access_token: 't' }, // trufflehog:ignore
         }),
       },
       now: Date.now,
@@ -125,7 +125,7 @@ describe('Microsoft tenant rules', () => {
 
   it('checks an RFC 9207 iss against the tenant template', () => {
     const config = resolveConfig(
-      { providers: { microsoft: { clientId: 'c', clientSecret: 's' } } },
+      { providers: { microsoft: { clientId: 'c', clientSecret: 's' } } }, // trufflehog:ignore
       APP,
     )
     const settings = config.providers.get('microsoft')
@@ -142,7 +142,7 @@ describe('Microsoft tenant rules', () => {
         providers: {
           microsoft: {
             clientId: 'c',
-            clientSecret: 's',
+            clientSecret: 's', // trufflehog:ignore
             endpoints: { issuer: 'https://sts.test' },
           },
         },
@@ -202,7 +202,7 @@ describe('OAuth helpers', () => {
     provider: 'p',
     tokenUrl: 'https://idp.test/token',
     clientId: 'c',
-    clientSecret: 's',
+    clientSecret: 's', // trufflehog:ignore
     code: 'k',
     redirectUri: 'r',
   }
@@ -234,7 +234,7 @@ describe('OAuth helpers', () => {
     const recording: HttpClient = {
       json: async (_u, init) => {
         bodies.push(String(init.body))
-        return { status: 200, headers: new Headers(), body: { access_token: 't' } }
+        return { status: 200, headers: new Headers(), body: { access_token: 't' } } // trufflehog:ignore
       },
     }
     await exchangeCode({ http: recording, now: Date.now }, exchange)
@@ -248,8 +248,8 @@ describe('OAuth helpers', () => {
     const config = resolveConfig(
       {
         providers: {
-          google: { clientId: 'c', clientSecret: 's' },
-          github: { clientId: 'c', clientSecret: 's' },
+          google: { clientId: 'c', clientSecret: 's' }, // trufflehog:ignore
+          github: { clientId: 'c', clientSecret: 's' }, // trufflehog:ignore
         },
       },
       APP,

@@ -6,6 +6,7 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import type { SocialAccounts } from '../src/accounts.ts'
 import { resolveConfig, type SocialLoginConfig } from '../src/config.ts'
 import { keySealer, type Sealer } from '../src/crypto/sealer.ts'
+import { memoryRateLimiter, type RateLimiter } from '../src/flow/rate-limit.ts'
 import { memoryReplayGuard, type ReplayGuard } from '../src/flow/replay.ts'
 import {
   createSocialLoginHandler,
@@ -76,6 +77,8 @@ export interface HarnessOptions {
   /** Replace the account store (e.g. a failing one). */
   readonly accounts?: SocialAccounts | null
   readonly replay?: ReplayGuard
+  /** Replace the attempt limiter (default: in-memory, with the config's rule). */
+  readonly limiter?: RateLimiter
   /** Wrap the outbound fetch (to inject failures). */
   readonly wrapFetch?: (inner: FetchLike) => FetchLike
 }
@@ -88,8 +91,8 @@ export interface Harness {
   readonly clock: ManualClock
   readonly sealer: Sealer
   readonly appleKey: ReturnType<typeof appleKey>
-  /** A browser with an empty cookie jar. */
-  browser(): Browser
+  /** A browser with an empty cookie jar (optionally from a given client address). */
+  browser(clientAddress?: string): Browser
 }
 
 /** Build the harness with all four providers enabled. */
@@ -107,9 +110,9 @@ export function harness(options: HarnessOptions = {}): Harness {
       ...options.fake?.[name],
     })
   const fakes: Record<ProviderName, FakeOidcProvider> = {
-    google: fake('google', 'https://google.test', { clientSecret: 'google-secret' }),
-    microsoft: fake('microsoft', 'https://ms.test', { clientSecret: 'ms-secret' }),
-    github: fake('github', 'https://github.test', { clientSecret: 'gh-secret' }),
+    google: fake('google', 'https://google.test', { clientSecret: 'google-secret' }), // trufflehog:ignore
+    microsoft: fake('microsoft', 'https://ms.test', { clientSecret: 'ms-secret' }), // trufflehog:ignore
+    github: fake('github', 'https://github.test', { clientSecret: 'gh-secret' }), // trufflehog:ignore
     apple: fake('apple', 'https://apple.test'),
   }
   const routes: FetchLike = async (url, init) => {
@@ -126,20 +129,20 @@ export function harness(options: HarnessOptions = {}): Harness {
       providers: {
         google: {
           clientId: 'google-client',
-          clientSecret: 'google-secret',
+          clientSecret: 'google-secret', // trufflehog:ignore
           endpoints: ep(fakes.google),
           ...options.providers?.google,
         },
         microsoft: {
           clientId: 'microsoft-client',
-          clientSecret: 'ms-secret',
+          clientSecret: 'ms-secret', // trufflehog:ignore
           tenant: 'organizations',
           endpoints: ep(fakes.microsoft, 'https://ms.test/{tenantid}/v2.0'),
           ...options.providers?.microsoft,
         },
         github: {
           clientId: 'github-client',
-          clientSecret: 'gh-secret',
+          clientSecret: 'gh-secret', // trufflehog:ignore
           endpoints: ep(fakes.github, ''),
           ...options.providers?.github,
         },
@@ -164,6 +167,7 @@ export function harness(options: HarnessOptions = {}): Harness {
     }),
     sealer,
     replay: options.replay ?? memoryReplayGuard({ now: clock.now }),
+    limiter: options.limiter ?? memoryRateLimiter(config.throttle, { now: clock.now }),
     accounts: () => (options.accounts === null ? undefined : (options.accounts ?? accounts)),
     logger,
     now: clock.now,
@@ -176,7 +180,7 @@ export function harness(options: HarnessOptions = {}): Harness {
     clock,
     sealer,
     appleKey: key,
-    browser: () => new Browser(handler),
+    browser: (clientAddress) => new Browser(handler, clientAddress),
   }
 }
 
@@ -184,8 +188,10 @@ export function harness(options: HarnessOptions = {}): Harness {
 export class Browser {
   readonly jar: Map<string, string> = new Map<string, string>()
   readonly #handler: SocialLoginHandler
-  constructor(handler: SocialLoginHandler) {
+  readonly #clientAddress: string | undefined
+  constructor(handler: SocialLoginHandler, clientAddress?: string) {
     this.#handler = handler
+    this.#clientAddress = clientAddress
   }
 
   cookieHeader(): string {
@@ -201,7 +207,12 @@ export class Browser {
   async request(url: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers)
     if (this.jar.size > 0 && !headers.has('cookie')) headers.set('cookie', this.cookieHeader())
-    const response = await this.#handler.fetch(new Request(new URL(url, APP), { ...init, headers }))
+    const response = await this.#handler.fetch(
+      new Request(new URL(url, APP), { ...init, headers }),
+      {
+        clientAddress: this.#clientAddress,
+      },
+    )
     for (const cookie of response.headers.getSetCookie()) {
       const [pair = ''] = cookie.split(';')
       const eq = pair.indexOf('=')

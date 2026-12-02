@@ -4,7 +4,7 @@ import { defaultEndpoints, resolveConfig, SocialLoginConfigError } from '../src/
 import { appleKey } from './helpers.ts'
 
 const APP = 'https://app.example.com'
-const google = { clientId: 'id', clientSecret: 'secret' }
+const google = { clientId: 'id', clientSecret: 'secret' } // trufflehog:ignore
 
 const settingOf = (fn: () => unknown): string => {
   try {
@@ -16,6 +16,31 @@ const settingOf = (fn: () => unknown): string => {
 }
 
 describe('config/social-login.ts', () => {
+  it('throttle: defaults to 30 per 60 s; refuses anything but whole numbers in range', () => {
+    expect(resolveConfig(undefined, APP).throttle).toEqual({ maxAttempts: 30, decaySeconds: 60 })
+    expect(resolveConfig({ throttle: { maxAttempts: 5 } }, APP).throttle).toEqual({
+      maxAttempts: 5,
+      decaySeconds: 60,
+    })
+    expect(settingOf(() => resolveConfig({ throttle: false }, APP))).toBe('throttle')
+    expect(settingOf(() => resolveConfig({ throttle: [] }, APP))).toBe('throttle')
+    for (const bad of [0, -1, 1.5, '30', 10_001, Number.NaN])
+      expect(settingOf(() => resolveConfig({ throttle: { maxAttempts: bad } }, APP))).toBe(
+        'throttle.maxAttempts',
+      )
+    for (const bad of [0, 3601, '60'])
+      expect(settingOf(() => resolveConfig({ throttle: { decaySeconds: bad } }, APP))).toBe(
+        'throttle.decaySeconds',
+      )
+  })
+
+  it('cacheStore: a store name, or undefined for the default store', () => {
+    expect(resolveConfig(undefined, APP).cacheStore).toBeUndefined()
+    expect(resolveConfig({ cacheStore: ' file ' }, APP).cacheStore).toBe('file')
+    expect(resolveConfig({ cacheStore: '' }, APP).cacheStore).toBeUndefined()
+    expect(settingOf(() => resolveConfig({ cacheStore: 3 }, APP))).toBe('cacheStore')
+  })
+
   it('has safe defaults: registration off, /auth, 10 minutes, / and /login', () => {
     const config = resolveConfig(undefined, APP)
     expect(config).toMatchObject({
@@ -71,10 +96,10 @@ describe('config/social-login.ts', () => {
 
   it.each([
     ['providers.google.clientSecret', { providers: { google: { clientId: 'id' } } }],
-    ['providers.google.clientId', { providers: { google: { clientSecret: 's' } } }],
+    ['providers.google.clientId', { providers: { google: { clientSecret: 's' } } }], // trufflehog:ignore
     ['providers.facebook', { providers: { facebook: google } }],
     ['providers.google', { providers: { google: 'x' } }],
-    ['providers.google.clientId', { providers: { google: { clientId: 5, clientSecret: 's' } } }],
+    ['providers.google.clientId', { providers: { google: { clientId: 5, clientSecret: 's' } } }], // trufflehog:ignore
     ['providers.google.enabled', { providers: { google: { ...google, enabled: 'yes' } } }],
     ['providers.google.scopes', { providers: { google: { ...google, scopes: 'openid' } } }],
     ['providers.google.scopes[0]', { providers: { google: { ...google, scopes: ['a b'] } } }],
@@ -93,7 +118,7 @@ describe('config/social-login.ts', () => {
     ],
     [
       'providers.google.endpoints.token',
-      { providers: { google: { ...google, endpoints: { token: 'https://u:p@idp.example/' } } } },
+      { providers: { google: { ...google, endpoints: { token: 'https://u:p@idp.example/' } } } }, // trufflehog:ignore
     ],
     [
       'providers.microsoft.tenant',
@@ -117,11 +142,11 @@ describe('config/social-login.ts', () => {
     ],
     [
       'providers.apple.privateKey',
-      { providers: { apple: { clientId: 'a', teamId: 't', keyId: 'k', privateKey: 'nope' } } },
+      { providers: { apple: { clientId: 'a', teamId: 't', keyId: 'k', privateKey: 'nope' } } }, // trufflehog:ignore
     ],
     [
       'providers.apple.teamId',
-      { providers: { apple: { clientId: 'a', keyId: 'k', privateKey: 'p' } } },
+      { providers: { apple: { clientId: 'a', keyId: 'k', privateKey: 'p' } } }, // trufflehog:ignore
     ],
     ['path', { path: 'auth' }],
     ['path', { path: '/auth/' }],
