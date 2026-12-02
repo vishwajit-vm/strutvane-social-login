@@ -1,4 +1,98 @@
-# NEXT: social-login v2 (`v2/social-login`), 2026-11-18
+# NEXT: social-login `fix/hardening-2026-11-20`
+
+## 2026-12-02: release preparation for `0.2.0` (plain 0.x fix release)
+
+- Merged `origin/chore/copyright-holder` (decision #136: copyright holder, TRADEMARKS.md).
+- `@strutvane/framework`: dev `0.2.0-next.6` (npm `latest` on 2026-12-02), peer and `strutvane.compat`
+  `^0.2.0-next.6`. The range does not accept framework 0.3.x: widen it (and re-test) once 0.3.0 is out.
+- Changesets pre mode exited; `changeset version` gave **0.2.0** (live today: 0.2.0-next.0).
+- README status updated; example credentials in tests and docs carry `// trufflehog:ignore`.
+- `npm ci` then `npm run ci` 3x in a row, all exit 0: 15 files, 326 tests, coverage 98.08 / 93.89 / 98.05 / 98.79.
+- PR to `main` from the single-commit branch `release/0.2.0`; not merged.
+
+## 2026-11-27 work (committed in 35a9da1)
+
+### Done
+1. **Email canonical form = auth's** (`src/providers/profile.ts`): trim, NFC, lower-case, refuse any
+   `\p{C}` (Cc, Cf incl. zero-width/bidi/BOM inside, Cs, Co, Cn), auth's shape regex and the
+   254-character cap. Auth's rule is copied as `test/fixtures/auth-email-rule.ts` (source comment:
+   auth `src/engine/password/email.ts`, branch `fix/hardening-2`, 82436a9). `test/email-parity.test.ts`:
+   table over every `\p{C}` sub-category and NFC/NFD pairs, plus a property test that the two rules
+   never disagree. Side effect: one-letter TLDs (`a@b.c`) are no longer accepted (auth refuses them too).
+2. **Per-client limits** on `GET {path}/{provider}/redirect` and the callback (GET and Apple POST):
+   `src/flow/rate-limit.ts` (fixed window over the framework `CacheStore.increment`, hashed keys;
+   bounded in-process limiter for local/testing). Bucket = IPv4 address, IPv6 `/64`, or one shared
+   `unknown` bucket when the payload has no `clientAddress`. Counted before any work; a limiter error
+   ends as `internal_error`. New code `social_rate_limited` (429) + `Retry-After`. Config
+   `throttle.{maxAttempts,decaySeconds}` (default 30/60, no off switch). The framework's limiter is
+   route middleware only (these routes are answered in `http.onRequest`), so it could not be reused;
+   the `/64` rule mirrors auth's `rateLimitSubject`.
+3. **Shared cache required outside local/testing** (`src/flow/store.ts`, `provider.ts`): the boot
+   throws the framework `BootError` `social_login_shared_cache_required` (no cache bound, or the store's
+   driver is `memory`) with a hint (`CACHE_STORE=file`, or a shared store), and
+   `social_login_cache_store_unknown` for a wrong `cacheStore`. New config `cacheStore` (a named
+   store). `memoryReplayGuard` / `memoryRateLimiter` only when `APP_ENV` is `local` or `testing`.
+   The old "warn and continue per process" path is gone.
+4. **README**: a top note that apps must not enable social sign-in together with `@strutvane/auth`
+   yet; new sections "Cache store (required in production)" and "Rate limits"; config rows; security
+   rows; `social_rate_limited` in the codes table; `findByEmail` documents the canonical form.
+5. Changeset `.changeset/social-login-hardening-2.md` (patch, pre `next`).
+
+## How to verify
+- `npm ci`, then `npm run ci` 3x (results below), `node ../tooling/canonical/.github/scripts/check-code-rules.mjs`.
+- Focused: `npx vitest run test/email-parity.test.ts test/rate-limit.test.ts test/provider.test.ts test/config.test.ts`.
+
+## Results
+- Plain `npm ci` clean. `npm run ci` 3x in a row green (Windows, 2026-11-27): 326 tests / 15 files each run, coverage 98.08 / 93.89 / 98.05 / 98.79 (stmts/branches/funcs/lines), tsdown build OK *(agent-reported until the coordinator re-runs it)*.
+- `check-code-rules.mjs` (hub tooling copy): OK.
+- Not run this time: publint / attw / `npm pack` checks, `check-deps.mjs`.
+
+## Left / next
+1. Commit (identity check first), push the branch, coordinator re-runs the gate 3x, then
+   `changeset version` and merge (release-enabled `main`).
+2. The new boot rule changes behaviour for apps running `APP_ENV=production` on the default `memory`
+   cache: call it out in the release notes (it is in the changeset).
+3. Framework follow-up (no issue yet): a public per-key limiter and client-bucket helper in
+   `@strutvane/framework` would remove the copy of the `/64` rule here and in auth.
+4. Design below (needs an RFC in the hub before code).
+
+## Design outline: `SocialAccounts` in the framework, bound by auth (draft, not built)
+Goal: apps can use social sign-in with `@strutvane/auth` without a hand-written adapter, and a social
+sign-in always passes through auth's own first-factor completion, so 2FA and every other auth rule
+still apply.
+
+1. **Contract moves to the framework.** `SocialAccounts`, its input/output types and
+   `SocialAccountsToken` move to `@strutvane/framework/contracts` (types) and the framework's tokens
+   (RFC in the hub, integration-map row "container token: SocialAccountsToken, provided by the
+   identity package, used by social-login"). social-login re-exports them for one minor version, then
+   imports them only from the framework. Auth never imports social-login.
+2. **Auth binds it.** `@strutvane/auth` registers `SocialAccountsToken` when installed (and when its
+   `social` feature is on, default off). Its implementation:
+   - `findByIdentity` / `link`: a new `auth_identities` table (`provider`, `subject`, `user_id`,
+     unique `(provider, subject)`, created/last-used timestamps), with atomic insert-or-conflict.
+   - `findByEmail`: auth's own lookup on its stored canonical email (same rule as here; the parity
+     test keeps them in step).
+   - `createUser`: a passwordless user (no password hash; `email_verified_at` set because the
+     provider verified it), respecting auth's registration setting and tenant rules.
+   - `currentUser`: auth's session with its `authenticatedAt` (for the re-auth window on linking).
+   - `signIn`: **never starts a session directly.** It calls auth's `completeFirstFactor({ userId,
+     method: 'social', provider })`, the same step a password sign-in reaches after the password check:
+     if the user has 2FA, the answer is a `redirectTo` to the challenge with a pending (not
+     authenticated) state; otherwise auth issues a fresh session id. Lockouts, disabled users,
+     audit events and session rotation all come from that one path.
+3. **Order and installer.** social-login's `http.onRequest` handler stays after `auth.identity`. The
+   installer gets an `enhances: auth` note only to tell the developer to turn on auth's `social`
+   feature; it writes no glue code.
+4. **Events.** Auth emits `auth.social.linked` / `auth.social.signed_in` domain events (integration
+   map section 5 rows), so social-login needs none of its own.
+5. **Until then:** README tells apps not to combine the two (done in this change).
+6. **Tests to write then:** cross-package e2e in a skeleton app (sign in with a 2FA user lands on the
+   challenge, never a session); identity uniqueness under concurrent callbacks against real Postgres
+   and SQLite; contract type tests in the framework.
+
+---
+
+# Earlier: social-login v2 (`v2/social-login`), 2026-11-18
 
 Branch `v2/social-login`, from the placeholder `main` (75e7744). Not pushed by this agent (the
 coordinator pushed a WIP safety commit, 61110a5). Version `0.2.0-next.0` (pre `next`).

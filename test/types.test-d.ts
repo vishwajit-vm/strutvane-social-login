@@ -45,7 +45,7 @@ describe('public types', () => {
 
   it('config keys are checked', () => {
     const config: SocialLoginConfig = {
-      providers: { google: { clientId: 'x', clientSecret: 'y' } },
+      providers: { google: { clientId: 'x', clientSecret: 'y' } }, // trufflehog:ignore
     }
     // @ts-expect-error: unknown provider key
     const bad: SocialLoginConfig = { providers: { facebook: {} } }

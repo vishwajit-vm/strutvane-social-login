@@ -112,7 +112,8 @@ describe('the handler never throws and only ever redirects to this app', () => {
   })
 
   it('random return_to values never leave the app', async () => {
-    const h = harness()
+    // The attempt limit is not under test here: allow every run.
+    const h = harness({ config: { throttle: { maxAttempts: 10_000 } } })
     await fc.assert(
       fc.asyncProperty(fc.string(), async (target) => {
         const response = await h.handler.fetch(

@@ -27,6 +27,7 @@ export type SocialLoginErrorCode =
   | 'social_reauth_required'
   | 'social_registration_closed'
   | 'social_accounts_unavailable'
+  | 'social_rate_limited'
 
 /** Status and default English title per code (the message catalog's fallback). */
 const DEFINITIONS: readonly (readonly [SocialLoginErrorCode, number, string])[] = [
@@ -48,6 +49,7 @@ const DEFINITIONS: readonly (readonly [SocialLoginErrorCode, number, string])[] 
   ['social_reauth_required', 401, 'Confirm your identity again before connecting a provider'],
   ['social_registration_closed', 403, 'New accounts cannot be created here'],
   ['social_accounts_unavailable', 503, 'Social sign-in is not set up on this server'],
+  ['social_rate_limited', 429, 'Too many sign-in attempts. Wait a minute, then try again.'],
 ]
 
 /**

@@ -2,14 +2,16 @@
 
 **"Sign in with Google / Microsoft / GitHub / Apple" for Strutvane apps**: Laravel Socialite for TypeScript, with the security rules built in instead of left to you.
 
-> **Status: `0.2.0-next.0`, not on npm yet.** Built and tested against `@strutvane/framework` 0.2.0-next.1. See `NEXT.md` and `RELEASE-READINESS.md`.
+> **Status: `0.2.0`.** Built and tested against `@strutvane/framework` 0.2.0-next.6. See `RELEASE-READINESS.md`.
 
 | | |
 |---|---|
 | Package | `@strutvane/social-login` |
 | Part of | [Strutvane](https://github.com/vishwajit-vm/strutvane), a TypeScript framework for B2B apps in the spirit of Laravel |
-| Needs | Node ≥ 24.3, `@strutvane/framework` ^0.2.0-next.0 (peer) |
+| Needs | Node ≥ 24.3, `@strutvane/framework` ^0.2.0-next.6 (peer) |
 | License | MIT |
+
+> **Do not enable social sign-in together with `@strutvane/auth` yet.** Until the `SocialAccounts` contract moves into `@strutvane/framework` and `@strutvane/auth` binds it itself (finishing the sign-in through auth's own first-factor step, so a second factor is still required), an app that has auth installed has no supported way to connect the two: a hand-written adapter over auth's tables would start sessions outside auth and could skip its second factor. Use this package with your own identity system only, or wait for that release. The planned design is in `NEXT.md`.
 
 ## Install
 
@@ -82,13 +84,28 @@ export class AppServiceProvider extends ServiceProvider {
 | Method | Answers |
 |---|---|
 | `findByIdentity({ provider, subject })` | the user this provider identity is linked to |
-| `findByEmail(email)` | the user who owns this email (case-insensitive) |
+| `findByEmail(email)` | the user who owns this email. It arrives in canonical form (trimmed, Unicode NFC, lower-case; anything with an invisible or control character is refused before this call), the same form `@strutvane/auth` stores: compare it exactly |
 | `currentUser(request)` | the signed-in user and when they last authenticated |
 | `createUser({ email, name, emailVerified: true })` | a new passwordless user (`undefined` if the email was taken meanwhile) |
 | `link({ provider, subject, userId, email })` | `linked`, `already_linked` or `conflict` |
 | `signIn({ userId, provider, request })` | session headers, or `redirectTo` (e.g. the two-factor challenge) |
 
-`createUser` and `link` must be atomic (unique constraints), and `signIn` must issue a **new** session id and keep your second factor. Until `@strutvane/auth` provides this contract itself (planned), you write this small adapter over your identity tables; `memorySocialAccounts()` from `@strutvane/social-login/testing` is the reference implementation. Without a binding, every sign-in fails closed with `social_accounts_unavailable` and the boot warns.
+`createUser` and `link` must be atomic (unique constraints), and `signIn` must issue a **new** session id and keep your second factor. You write this small adapter over **your own** identity tables (not over `@strutvane/auth`'s: see the note at the top); `memorySocialAccounts()` from `@strutvane/social-login/testing` is the reference implementation. Without a binding, every sign-in fails closed with `social_accounts_unavailable` and the boot warns.
+
+## Cache store (required in production)
+
+Single-use `state` and the attempt limits live in a cache store shared by every process of the app. Outside `APP_ENV=local` and `testing` the boot **stops** unless a cache is bound and the store is not a `memory` one:
+
+| Code | Meaning | Fix |
+|---|---|---|
+| `social_login_shared_cache_required` | No cache, or the store is a `memory` store (per process, lost on restart, and full under load) | `CACHE_STORE=file` in `.env` on one server, or a shared store such as `@strutvane/redis` on several |
+| `social_login_cache_store_unknown` | `cacheStore` names a store `config/cache.ts` does not have | Use a configured name, or remove `cacheStore` |
+
+In `local` and `testing`, without a cache, an in-process store is used.
+
+## Rate limits
+
+`GET /auth/{provider}/redirect` and the callback (including Apple's `POST`) each allow `throttle.maxAttempts` requests per `throttle.decaySeconds` (default 30 per minute) per client address. IPv6 addresses count per `/64`. The address is the framework's `clientAddress` (the socket peer, or the client behind a proxy you trust with `trustProxies`), never a header on its own; requests without one share a single bucket. Over the limit, the browser goes to `redirects.failure` with `social_rate_limited` and a `Retry-After` header, before any cookie, provider call or account lookup.
 
 ## Configuration
 
@@ -123,6 +140,8 @@ export default defineConfig((env) => ({
 | `registration` | `false` | Create an account on a first sign-in with a **verified** email (off: invite-only, like `@strutvane/auth`) |
 | `reauthMinutes` | `10` (1–60) | How recent a sign-in must be to connect a provider |
 | `redirects.home` / `.failure` | `/` / `/login` | Landing pages; must be paths on this app |
+| `throttle.maxAttempts` / `.decaySeconds` | `30` / `60` | Attempts per client address and route kind per window (1–10000 / 1–3600); cannot be turned off |
+| `cacheStore` | the cache's default store | The `config/cache.ts` store for single-use state and attempt counts; never a `memory` store outside local/testing |
 | `providers.<name>.scopes` | provider defaults | Extra scopes; the defaults are always requested |
 | `providers.<name>.endpoints` | the provider's | Overrides (`https` only), e.g. a sovereign cloud or a test provider |
 
@@ -135,13 +154,15 @@ Every setting is checked at boot. A wrong one (an unknown Microsoft tenant, a re
 | Login CSRF, forged callbacks | `state` (256 bits) in a sealed, `HttpOnly`, `__Host-` cookie per provider; it must match, and is single use (claimed in the framework cache) |
 | Authorization code injection | PKCE `S256` on every provider that supports it; the ID token `nonce` (and for Apple, the nonce alone) binds the code to this browser's sign-in |
 | ID token forgery or misuse | Signature from the provider's JWKS (cached by `max-age`, 5 min–24 h; unknown `kid` refetches at most once a minute); `RS256`/`ES256` only (never `none`/`HS*`), no header-supplied keys; exact `iss`, `aud` contains the client id, `azp`, `exp`/`iat`/`nbf` with 60 s skew, `iat` at most 10 min old, `nonce` |
-| Replay | `state` and Apple hand-overs are single use; codes are single use at the provider; flows live 10 minutes |
+| Replay | `state` and Apple hand-overs are single use (in the shared cache store, required in production); codes are single use at the provider; flows live 10 minutes |
 | Mix-up | A callback path per provider; the flow cookie is sealed for one provider; RFC 9207 `iss` is checked when sent; per-provider issuer checks |
 | Microsoft multi-tenant | `iss` must be the issuer of the token's **own** `tid`; `organizations` refuses personal accounts; `allowedTenants`; identity is `tid/oid` |
 | Account takeover by email | Never auto-link. An unverified email stops before any lookup (no enumeration). A verified email that already has an account is refused (`social_account_exists`): its owner signs in and connects the provider. Microsoft emails count as verified only with `xms_edov`; GitHub only the primary **verified** address from `/user/emails`; Google `email_verified` |
 | Linking a hijacked session | Linking needs the same signed-in user at start and callback, authenticated within `reauthMinutes` |
 | Open redirect | `return_to` and the identity system's `redirectTo` must resolve to a path on the app (the framework's `safeRedirectTarget`), else home; failures carry only a known code |
 | Secrets in logs | Logs (framework logger only) carry the provider, the outcome code, a reason naming the failed check and the user id: never codes, tokens, `state`, nonces, cookies or emails. Responses are `no-store` and `no-referrer` |
+| Request floods | Per-address limits (IPv6 per `/64`) on the redirect and callback routes, counted in the shared cache before any work |
+| Look-alike emails | Provider emails are NFC-normalised and refused if they contain any `\p{C}` character (zero-width, bidi, control), exactly like `@strutvane/auth`, so two spellings of one address never reach different accounts |
 | Hostile responses | Outbound calls: 10 s timeout, no redirects, 256 KiB cap; Apple's form post: urlencoded only, 64 KiB cap |
 
 Provider notes, and why:
@@ -167,6 +188,7 @@ Provider notes, and why:
 | `social_registration_closed` | 403 | New accounts are off |
 | `social_accounts_unavailable` | 503 | Nothing bound to `SocialAccountsToken` |
 | `social_provider_unknown` | 404 | The provider is not enabled |
+| `social_rate_limited` | 429 | Too many attempts from this address; see `Retry-After` |
 | `internal_error` | 500 | The identity system failed (logged as an error) |
 
 ## Testing your app
@@ -177,8 +199,8 @@ Everything runs offline against a fake provider:
 import { createSocialLoginProvider } from '@strutvane/social-login/provider'
 import { createFakeOidcProvider, memorySocialAccounts } from '@strutvane/social-login/testing'
 
-const idp = createFakeOidcProvider({ clientId: 'test-client', clientSecret: 'test-secret' })
-// config: providers.google = { clientId: 'test-client', clientSecret: 'test-secret', endpoints: idp.endpoints }
+const idp = createFakeOidcProvider({ clientId: 'test-client', clientSecret: 'test-secret' }) // trufflehog:ignore
+// config: providers.google = { clientId: 'test-client', clientSecret: 'test-secret', endpoints: idp.endpoints } // trufflehog:ignore
 const provider = createSocialLoginProvider({ fetch: idp.fetch })
 // after GET /auth/google/redirect answered with a Location:
 const callbackUrl = idp.consent(location, { sub: 'u1', email: 'ada@example.com', emailVerified: true })

@@ -11,8 +11,12 @@
  *   `social_accounts_unavailable`, and the boot logs a warning.
  * - **`EncrypterToken`** seals the flow cookie with the app's keys (rotation included); without
  *   it, a key derived from `APP_KEY`. Neither: the boot fails.
- * - **`CacheManagerToken`**: the default cache store makes `state` single-use across processes;
- *   without it, an in-process guard (one process only; a warning outside `local`).
+ * - **`CacheManagerToken`**: the cache store (`cacheStore`, else the default) makes `state`
+ *   single-use across processes and holds the per-client attempt counters. Outside
+ *   `APP_ENV=local|testing` a cache must be bound and the store must not be a `memory` one, or the
+ *   boot stops (`social_login_shared_cache_required`, `flow/store.ts`); in local and testing an
+ *   in-process guard and counter are used when no cache is bound.
+ * - **`clientAddress`** from the `http.onRequest` payload keys the attempt limits (never headers).
  * - **`LoggerToken`**: logs go through the framework logger (redacting), child `social-login`.
  * - **`ErrorRegistryToken`**: registers this package's error codes.
  *
@@ -35,7 +39,9 @@ import { SocialAccountsToken } from './accounts.ts'
 import { resolveConfig, SocialLoginConfigError } from './config.ts'
 import { encrypterSealer, keySealer, parseAppKey, type Sealer } from './crypto/sealer.ts'
 import { SOCIAL_LOGIN_ERRORS } from './errors.ts'
+import { cacheRateLimiter, memoryRateLimiter, type RateLimiter } from './flow/rate-limit.ts'
 import { cacheReplayGuard, memoryReplayGuard, type ReplayGuard } from './flow/replay.ts'
+import { selectFlowStore } from './flow/store.ts'
 import { createSocialLoginHandler } from './handler.ts'
 import { createHttpClient, type FetchLike } from './http/client.ts'
 import { createDrivers } from './providers/registry.ts'
@@ -111,15 +117,22 @@ export function createSocialLoginProvider(options: SocialLoginProviderOptions = 
         sealer = keySealer(key)
       }
 
+      // Outside local/testing this throws (coded BootError) unless a non-memory store is available.
+      const store = selectFlowStore({
+        manager: app.container.has(CacheManagerToken) ? app.make(CacheManagerToken) : undefined,
+        cacheSettings: section(app, 'cache'),
+        storeName: config.cacheStore,
+        appEnv,
+      })
+      const clock = options.now === undefined ? {} : { now: options.now }
       let replay: ReplayGuard
-      if (app.container.has(CacheManagerToken))
-        replay = cacheReplayGuard(app.make(CacheManagerToken).store())
-      else {
-        replay = memoryReplayGuard(options.now === undefined ? {} : { now: options.now })
-        if (appEnv !== 'local' && appEnv !== 'testing')
-          logger.warn(
-            'social login: no cache is bound, so single-use state is tracked per process only',
-          )
+      let limiter: RateLimiter
+      if (store === undefined) {
+        replay = memoryReplayGuard(clock)
+        limiter = memoryRateLimiter(config.throttle, clock)
+      } else {
+        replay = cacheReplayGuard(store)
+        limiter = cacheRateLimiter(store, config.throttle)
       }
 
       const now = options.now ?? Date.now
@@ -129,6 +142,7 @@ export function createSocialLoginProvider(options: SocialLoginProviderOptions = 
         drivers: createDrivers(config.providers, { http, now }),
         sealer,
         replay,
+        limiter,
         accounts: () =>
           app.container.has(SocialAccountsToken) ? app.make(SocialAccountsToken) : undefined,
         logger,
@@ -143,7 +157,7 @@ export function createSocialLoginProvider(options: SocialLoginProviderOptions = 
           control.stop()
           const answered: HttpRequestHookPayload = {
             ...p,
-            response: await handler.fetch(p.request),
+            response: await handler.fetch(p.request, { clientAddress: p.clientAddress }),
           }
           return answered
         },
