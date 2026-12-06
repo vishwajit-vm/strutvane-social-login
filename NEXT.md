@@ -1,4 +1,13 @@
-# NEXT: social-login `fix/hardening-2026-11-20`
+# NEXT: social-login `fix/framework-0.3-0.4`
+
+## Branch `fix/framework-0.3-0.4` (2026-12-06)
+
+Goal: install into framework 0.3 / 0.4 apps (0.2.0 declared `^0.2.0-next.6`: npm peer conflict, CLI exit 7).
+
+- Peer + `strutvane.compat` `^0.3.0 || ^0.4.0`; dev `@strutvane/framework` `^0.3.4` (lockfile from the registry). No code change was needed: routes stay `/auth/{provider}/…` (browser redirects, outside `/api`); installer edits checked against a real 0.3 app's files.
+- Changeset `framework-0-3-0-4.md` (minor → 0.3.0; no pre mode).
+- Gate (Windows, Node 24.21.0, npm 11.19.0, Docker not used; *agent-reported*): `npm run ci` on 0.3.4 and on a 0.4.0 tarball: 15 files, 326 tests each. Logs: `packages/_work/_test-logs/social-login-03-*`.
+
 
 ## 2026-12-02: release preparation for `0.2.0` (plain 0.x fix release)
 
