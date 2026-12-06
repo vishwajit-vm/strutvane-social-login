@@ -1,6 +1,6 @@
 {
   "name": "@strutvane/social-login",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Sign in with Google, Microsoft, GitHub and Apple for Strutvane apps (Laravel Socialite for TypeScript): OAuth 2.1 / OpenID Connect with PKCE, state and nonce, verified ID tokens and safe account linking.",
   "keywords": [
     "strutvane",
