@@ -63,7 +63,10 @@ describe('sealer', () => {
 
   it('refuses tampering, other keys, other versions and garbage', () => {
     const sealed = sealer.seal('p', 'value')
-    const flipped = `${sealed.slice(0, -2)}${sealed.endsWith('A') ? 'B' : 'A'}${sealed.slice(-1)}`
+    // Replace the second-to-last character with a different one (the old check looked at the last
+    // character, so about one run in 64 "flipped" nothing and the test failed).
+    const flipped = `${sealed.slice(0, -2)}${sealed.at(-2) === 'A' ? 'B' : 'A'}${sealed.slice(-1)}`
+    expect(flipped).not.toBe(sealed)
     expect(sealer.open('p', flipped)).toBeUndefined()
     expect(keySealer(randomBytes(32)).open('p', sealed)).toBeUndefined()
     expect(sealer.open('p', sealed.replace(/^s1/, 's2'))).toBeUndefined()
