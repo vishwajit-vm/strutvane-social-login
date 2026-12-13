@@ -2,13 +2,13 @@
 
 **"Sign in with Google / Microsoft / GitHub / Apple" for Strutvane apps**: Laravel Socialite for TypeScript, with the security rules built in instead of left to you.
 
-> **Status: unreleased successor of `0.2.0`.** Built and tested against `@strutvane/framework` 0.3.4 (npm) and 0.4.0. The released `0.2.0` only accepts framework 0.2. See `RELEASE-READINESS.md`.
+> **Status:** works with `@strutvane/framework` 0.3, 0.4 and 0.5; its tests run against 0.5.0 (npm). Releases before `0.3.0` only accept framework 0.2. See `RELEASE-READINESS.md`.
 
 | | |
 |---|---|
 | Package | `@strutvane/social-login` |
 | Part of | [Strutvane](https://github.com/vishwajit-vm/strutvane), a TypeScript framework for B2B apps in the spirit of Laravel |
-| Needs | Node ≥ 24.3, `@strutvane/framework` `^0.3.0 || ^0.4.0` (peer) |
+| Needs | Node ≥ 24.3, `@strutvane/framework` `^0.3.0 || ^0.4.0 || ^0.5.0` (peer) |
 | License | MIT |
 
 > **Do not enable social sign-in together with `@strutvane/auth` yet.** Until the `SocialAccounts` contract moves into `@strutvane/framework` and `@strutvane/auth` binds it itself (finishing the sign-in through auth's own first-factor step, so a second factor is still required), an app that has auth installed has no supported way to connect the two: a hand-written adapter over auth's tables would start sessions outside auth and could skip its second factor. Use this package with your own identity system only, or wait for that release. The planned design is in `NEXT.md`.
@@ -16,8 +16,10 @@
 ## Install
 
 ```bash
-node strut install:social-login --providers google,github
+node strut add social-login --providers google,github
 ```
+
+With framework 0.5 or later, `npm install @strutvane/social-login` followed by `node strut install:social-login --providers google,github` does the same; framework 0.3 and 0.4 have only `node strut add`.
 
 The installer (one transaction; `--dry-run --diff` previews it):
 

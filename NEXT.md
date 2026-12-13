@@ -1,5 +1,14 @@
 # NEXT: social-login `fix/framework-0.3-0.4`
 
+## `chore/framework-0.5` (2026-12-13, agent for the account A coordinator): 0.3.1, PR open, not merged
+
+Goal: accept `@strutvane/framework` 0.5.0 (live on npm), whose CLI refuses add-ons whose `strutvane.compat` doesn't accept 0.5.
+- Peer and `strutvane.compat`: `^0.3.0 || ^0.4.0` → `^0.3.0 || ^0.4.0 || ^0.5.0`; dev `@strutvane/framework` `0.5.0` (lockfile from the registry, no `file:`/`link:`).
+- Checked against framework 0.5.0's CHANGELOG (CSRF Origin check on unsafe requests with the session cookie, `install:<name>`, query cancel keys, screen registry): no code change needed. README install section now shows `node strut add social-login --providers …` and notes `install:social-login` (framework 0.5+); CLAUDE.md status updated.
+- Patch changeset, `changeset version` → 0.3.1 (from 0.3.0); lockfile root version bumped.
+- Gate (Windows, Node 24.21.0, npm 11.19.0, *agent-reported*): `npm run ci` 3× in a row against 0.5.0 (before versioning): 15 files, 326 tests passed each; once more after `changeset version`: 326 passed, coverage 98.08 / 93.89 / 98.05 / 98.79, build OK. `npm audit --omit=dev --audit-level=high`: 0. Apple's cross-site `form_post` callback checked against the 0.5 CSRF change: it applies only to unsafe requests that carry the session cookie, which already needed a token before 0.5. Logs: `packages/_work/_gate-logs/social-login-05-*`.
+- Next: the coordinator re-runs the gate, merges the PR (the release workflow then stages 0.3.1), the lead approves on npm, then GitHub Release v0.3.1.
+
 ## Branch `fix/framework-0.3-0.4` (2026-12-06)
 
 Goal: install into framework 0.3 / 0.4 apps (0.2.0 declared `^0.2.0-next.6`: npm peer conflict, CLI exit 7).

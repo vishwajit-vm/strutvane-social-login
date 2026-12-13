@@ -1,5 +1,11 @@
 # @strutvane/social-login
 
+## 0.3.1
+
+### Patch Changes
+
+- Works with `@strutvane/framework` 0.5: the peer dependency and `strutvane.compat` now accept `^0.5.0` as well, so the 0.5 CLI installs the package (`node strut add social-login`, or `npm install @strutvane/social-login` then `node strut install:social-login`). The tests now run against framework 0.5.0. No code changes.
+
 ## 0.3.0
 
 ### Minor Changes
