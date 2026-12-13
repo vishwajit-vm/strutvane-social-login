@@ -12,8 +12,8 @@ Project memory for Claude Code in this repository. Keep it short, accurate and c
 
 ## Status
 
-- `0.2.0-next.0` is live on npm (`latest`). Version **`0.2.0`** (plain 0.x; Changesets pre mode exited 2026-12-02) is prepared on `fix/hardening-2026-11-20` as the fix release. See `NEXT.md` and `RELEASE-READINESS.md`.
-- Dev-depends on the published `@strutvane/framework` 0.2.0-next.6 (lockfile from the registry; `npm ci` works). Never commit `file:`/`link:` specs.
+- 0.3.0 is live on npm (`latest`). 0.3.1 (accepts framework 0.5 as well) is prepared on `chore/framework-0.5`. See `NEXT.md` and `RELEASE-READINESS.md`.
+- Dev-depends on the published `@strutvane/framework` 0.5.0 (lockfile from the registry; `npm ci` works). Never commit `file:`/`link:` specs.
 - `.github/workflows` are not here yet: they come from the strutvane-tooling sync.
 
 ## Code map
