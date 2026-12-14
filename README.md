@@ -23,7 +23,7 @@ With framework 0.5 or later, `npm install @strutvane/social-login` followed by `
 
 The installer (one transaction; `--dry-run --diff` previews it):
 
-1. writes `config/social-login.ts` with the providers you chose;
+1. writes `config/social-login.ts` with the providers you chose (default `google`). Run it again with more `--providers` and a file you haven't edited gains their blocks; a file you edited is kept, and the installer prints the block to paste for each missing provider;
 2. lists it in `config/index.ts` (key `socialLogin`);
 3. adds `SOCIAL_LOGIN_REGISTRATION=false` and each provider's keys to `.env` and `.env.example`, **empty**: client secrets are never generated or written to `.env.example`;
 4. registers `@strutvane/social-login/provider` in `bootstrap/providers.ts`.
@@ -92,7 +92,7 @@ export class AppServiceProvider extends ServiceProvider {
 | `link({ provider, subject, userId, email })` | `linked`, `already_linked` or `conflict` |
 | `signIn({ userId, provider, request })` | session headers, or `redirectTo` (e.g. the two-factor challenge) |
 
-`createUser` and `link` must be atomic (unique constraints), and `signIn` must issue a **new** session id and keep your second factor. You write this small adapter over **your own** identity tables (not over `@strutvane/auth`'s: see the note at the top); `memorySocialAccounts()` from `@strutvane/social-login/testing` is the reference implementation. Without a binding, every sign-in fails closed with `social_accounts_unavailable` and the boot warns.
+`createUser` and `link` must be atomic (unique constraints), and `signIn` must issue a **new** session id and keep your second factor. You write this small adapter over **your own** identity tables (not over `@strutvane/auth`'s: see the note at the top); `memorySocialAccounts()` from `@strutvane/social-login/testing` is the reference implementation. Without a binding, every sign-in fails closed with `social_accounts_unavailable`, and the boot warns with the next step. This package binds no default on purpose: a default would have to start sessions outside your identity system and could skip its second factor. With `@strutvane/auth` installed, nothing binds it yet either (see the note at the top).
 
 ## Cache store (required in production)
 

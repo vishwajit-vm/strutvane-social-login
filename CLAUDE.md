@@ -8,11 +8,11 @@ Project memory for Claude Code in this repository. Keep it short, accurate and c
 
 ## What this repo is
 
-"Sign in with Google / Microsoft / GitHub / Apple" for Strutvane apps (Laravel Socialite). An **add-on**: depends only on `@strutvane/framework` (peer `^0.2.0-next.6` + dev `0.2.0-next.6`) through its public subpaths, never on `@strutvane/auth` or any other add-on. The identity side is reached only through the `SocialAccounts` contract (`SocialAccountsToken`).
+"Sign in with Google / Microsoft / GitHub / Apple" for Strutvane apps (Laravel Socialite). An **add-on**: depends only on `@strutvane/framework` (peer `^0.3.0 || ^0.4.0 || ^0.5.0` + dev `0.5.0`) through its public subpaths, never on `@strutvane/auth` or any other add-on. The identity side is reached only through the `SocialAccounts` contract (`SocialAccountsToken`).
 
 ## Status
 
-- 0.3.0 is live on npm (`latest`). 0.3.1 (accepts framework 0.5 as well) is prepared on `chore/framework-0.5`. See `NEXT.md` and `RELEASE-READINESS.md`.
+- 0.3.1 is live on npm (`latest`, checked 2026-12-14; accepts framework 0.3, 0.4 and 0.5). 0.3.2 (D-12: `--providers` on a re-run, next-step hints) is on `fix/acceptance-1214`. See `NEXT.md` and `RELEASE-READINESS.md`.
 - Dev-depends on the published `@strutvane/framework` 0.5.0 (lockfile from the registry; `npm ci` works). Never commit `file:`/`link:` specs.
 - `.github/workflows` are not here yet: they come from the strutvane-tooling sync.
 

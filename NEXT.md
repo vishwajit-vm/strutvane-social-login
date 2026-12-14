@@ -1,5 +1,16 @@
 # NEXT: social-login `fix/framework-0.3-0.4`
 
+## `fix/acceptance-1214` (2026-12-14, agent for the account A coordinator): 0.3.2, D-12, PR open, not merged
+
+Acceptance D-12 (Docker report 2026-12-13): `--social github` gave a Google-only config, and boot warned "nothing is bound to SocialAccountsToken".
+- **Who binds `SocialAccountsToken`:** nobody yet, by design. The contract lives here; the plan (design outline below) moves it into `@strutvane/framework` and has `@strutvane/auth` bind it, finishing through auth's first-factor step. The hub integration map (`docs/17`) has no `SocialAccountsToken` row yet. A default binding here was rejected: it would start sessions outside the app's identity system and could skip 2FA.
+- `--providers`: the framework CLI already hands `--providers github` to the installer as `{ providers: 'github' }` (framework `src/console/framework/parse.ts` extra flags, `commands/packages.ts` `answers: ctx.extraFlags`); the acceptance config was Google-only because create-strutvane ran `add` without the flag. New here: a re-run with new `--providers` adds their blocks to an unedited `config/social-login.ts`; an edited one is kept and the installer prints each missing block.
+- The boot warning carries a `hint` (bind an adapter or remove the provider; auth doesn't bind it yet); the installer's last line says the same.
+- Tests: GitHub-only install, re-run adds GitHub after Google (idempotent), edited config kept with one warning per missing provider, the warning's hint.
+- Gate (Windows, *agent-reported*): `npm run ci` exit 0, 15 files, 329 tests, coverage 98.11 / 93.92 / 98.1 / 98.81, build OK.
+- Not verified: a real `node strut add @strutvane/social-login --providers github` in an app (the CLI pass-through was checked by reading framework 0.5 source only).
+- Other repos: create-strutvane must pass the picked providers (`--providers <list>`) when it runs or prints the add command; auth + framework need the RFC above before auth can bind the token.
+
 ## `chore/framework-0.5` (2026-12-13, agent for the account A coordinator): 0.3.1, PR open, not merged
 
 Goal: accept `@strutvane/framework` 0.5.0 (live on npm), whose CLI refuses add-ons whose `strutvane.compat` doesn't accept 0.5.

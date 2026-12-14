@@ -157,6 +157,56 @@ export function chosenProviders(answers: Readonly<Record<string, unknown>>): Pro
   return unique.length === 0 ? ['google'] : unique
 }
 
+/**
+ * The one step the installer can't do, printed after every install. Nothing binds
+ * `SocialAccountsToken` for the app yet: `@strutvane/auth` doesn't provide it (the contract has to
+ * move into the framework first, so auth can bind it without importing this package and finish the
+ * sign-in through its own first-factor step), and a default here would have to start sessions
+ * outside the app's identity system, skipping its second factor.
+ */
+const SOCIAL_ACCOUNTS_NEXT_STEP =
+  'Next: bind SocialAccountsToken in app/providers/app.provider.ts to an adapter over your own users (README: "Connecting your users"); until then every sign-in fails closed with social_accounts_unavailable. @strutvane/auth does not provide this binding yet: do not combine the two (README, top note).'
+
+/** The providers whose block {@link configTemplate} wrote is in `source`, in the usual order. */
+function providersIn(source: string): ProviderName[] {
+  return PROVIDER_NAMES.filter((p) => source.includes(PROVIDER_BLOCKS[p]))
+}
+
+/**
+ * Step 1: `config/social-login.ts`. A new file gets the chosen providers. An existing file is the
+ * app's and is kept, with one exception that makes `--providers` work on a second run: a file
+ * still byte-for-byte as this installer wrote it (no edits to lose) gains the missing providers'
+ * blocks, keeping the ones it has. An edited file is never rewritten; the installer prints the
+ * block to paste for each provider it lacks.
+ *
+ * Why: a first `node strut add social-login` without `--providers` writes Google; running it again
+ * with `--providers github` must not leave a config without GitHub while `.env` gains its keys.
+ */
+async function writeConfig(
+  ctx: DevkitInstallContext,
+  chosen: readonly ProviderName[],
+): Promise<void> {
+  const path = INSTALL_PATHS.config
+  if (!(await ctx.fs.exists(path))) {
+    await ctx.fs.write(path, configTemplate(chosen))
+    return
+  }
+  const source = await ctx.fs.read(path)
+  const present = providersIn(source)
+  const missing = chosen.filter((p) => !present.includes(p))
+  if (missing.length === 0) return
+  if (source === configTemplate(present)) {
+    const merged = PROVIDER_NAMES.filter((p) => present.includes(p) || chosen.includes(p))
+    await ctx.fs.write(path, configTemplate(merged), { overwrite: true })
+    ctx.log.info(`${path}: added ${missing.join(', ')} (the file had no edits of yours).`)
+    return
+  }
+  for (const name of missing)
+    ctx.log.warn(
+      `${path} has your edits, so it was kept, and it has no ${name} provider. Add this inside providers: {\n${PROVIDER_BLOCKS[name]}`,
+    )
+}
+
 async function readIfExists(ctx: DevkitInstallContext, path: string): Promise<string | undefined> {
   return (await ctx.fs.exists(path)) ? ctx.fs.read(path) : undefined
 }
@@ -216,8 +266,7 @@ export const installer: DevkitInstaller = defineInstaller({
   description: 'Sign in with Google, Microsoft, GitHub and Apple.',
   async install(ctx: DevkitInstallContext): Promise<void> {
     const providers = chosenProviders(ctx.answers)
-    if (!(await ctx.fs.exists(INSTALL_PATHS.config)))
-      await ctx.fs.write(INSTALL_PATHS.config, configTemplate(providers))
+    await writeConfig(ctx, providers)
     await registerConfig(ctx)
     await ctx.env.add('Social login (@strutvane/social-login)', [
       {
@@ -237,9 +286,7 @@ export const installer: DevkitInstaller = defineInstaller({
     ctx.log.info(
       `Register these callback URLs at the providers: ${providers.map((p) => `\${APP_URL}/auth/${p}/callback`).join(', ')}`,
     )
-    ctx.log.info(
-      'Bind SocialAccountsToken in app/providers/app.provider.ts so sign-ins reach your users (README: "Connecting your users").',
-    )
+    ctx.log.info(SOCIAL_ACCOUNTS_NEXT_STEP)
   },
   async uninstall(ctx: DevkitInstallContext): Promise<void> {
     const index = await readIfExists(ctx, INSTALL_PATHS.configIndex)

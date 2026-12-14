@@ -173,7 +173,11 @@ describe('provider on the framework kernel', () => {
   it('warns when nothing is bound to SocialAccountsToken, and sign-ins then fail closed', async () => {
     const { app, logs, idp, run } = setup({ bind: () => undefined })
     await app.boot()
-    expect(logs.some((l) => l.msg.includes('SocialAccountsToken'))).toBe(true)
+    const warning = logs.find((l) => l.msg.includes('SocialAccountsToken'))
+    expect(warning?.level).toBe('warn')
+    // D-12: the warning says what to do, and that auth doesn't bind it yet.
+    expect(String(warning?.fields?.['hint'])).toContain('app/providers/app.provider.ts')
+    expect(String(warning?.fields?.['hint'])).toContain('@strutvane/auth does not provide')
     const start = await run('https://app.test/auth/google/redirect')
     const cookie = (start.response?.headers.getSetCookie()[0] ?? '').split(';')[0] ?? ''
     const callback = await run(

@@ -1,5 +1,14 @@
 # @strutvane/social-login
 
+## 0.3.2
+
+### Patch Changes
+
+- Installer and boot messages for the acceptance run (D-12):
+  
+  - `node strut add social-login --providers github` run after an install without `--providers` (which wrote Google) now adds GitHub's block to `config/social-login.ts` when the file is still as the installer wrote it. A file you edited is kept, and the installer prints the block to paste for each provider it lacks. Before, the file was kept silently, so `.env` gained `GITHUB_*` keys that nothing read.
+  - The "nothing is bound to SocialAccountsToken" boot warning now carries a `hint` with the next step, and the installer's last line says the same: bind an adapter over your own users, or remove the provider until you do. `@strutvane/auth` does not provide this binding yet. The package still binds no default, because a default would start sessions outside the app's identity system and could skip its second factor.
+
 ## 0.3.1
 
 ### Patch Changes
