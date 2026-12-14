@@ -103,6 +103,11 @@ export function createSocialLoginProvider(options: SocialLoginProviderOptions = 
       if (!app.container.has(SocialAccountsToken))
         logger.warn(
           'social login: nothing is bound to SocialAccountsToken, so every sign-in will fail (see the README)',
+          {
+            // Nothing provides a default on purpose: a binding must finish the sign-in through
+            // the app's own identity system (sessions, second factor), which this package can't.
+            hint: 'Bind SocialAccountsToken in app/providers/app.provider.ts to an adapter over your own users (README: "Connecting your users"), or remove the social-login provider from bootstrap/providers.ts until you do. @strutvane/auth does not provide this binding yet: do not combine the two (README, top note).',
+          },
         )
 
       let sealer: Sealer

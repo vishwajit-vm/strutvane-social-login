@@ -138,6 +138,65 @@ describe('install', () => {
     expect(read(root, INSTALL_PATHS.config)).toBe('// mine\n')
   })
 
+  it('--providers github alone writes a GitHub-only config (D-12: what `node strut add … --providers github` hands over)', async () => {
+    const root = project()
+    // The framework CLI passes undeclared flags as answers: `--providers github` → { providers: 'github' }.
+    const result = await runInstaller(installer, {
+      projectRoot: root,
+      answers: { providers: 'github' },
+    })
+    const config = read(root, INSTALL_PATHS.config)
+    expect(config).toContain('    github: {')
+    expect(config).not.toContain('google')
+    expect(read(root, '.env')).toMatch(/^GITHUB_CLIENT_ID=$/m)
+    expect(read(root, '.env')).not.toContain('GOOGLE_')
+    const text = result.messages.map((m) => m.message).join('\n')
+    expect(text).toContain('/auth/github/callback')
+    expect(text).toContain('@strutvane/auth does not provide this binding yet')
+  })
+
+  it('a second run with new --providers adds them to an unedited config (D-12)', async () => {
+    const root = project()
+    await runInstaller(installer, { projectRoot: root }) // no --providers: google
+    expect(read(root, INSTALL_PATHS.config)).not.toContain('github')
+    const result = await runInstaller(installer, {
+      projectRoot: root,
+      answers: { providers: 'github' },
+    })
+    const config = read(root, INSTALL_PATHS.config)
+    expect(config).toContain('    google: {')
+    expect(config).toContain('    github: {')
+    expect(config.indexOf('google: {')).toBeLessThan(config.indexOf('github: {'))
+    expect(read(root, '.env')).toMatch(/^GITHUB_CLIENT_SECRET=$/m)
+    expect(result.messages.some((m) => m.message.includes('added github'))).toBe(true)
+    // Running it again changes nothing.
+    expect(
+      await checkIdempotent(installer, { projectRoot: root, answers: { providers: 'github' } }),
+    ).toEqual([])
+  })
+
+  it('an edited config is never rewritten: it prints the block for each missing provider', async () => {
+    const root = project()
+    await runInstaller(installer, { projectRoot: root })
+    const edited = read(root, INSTALL_PATHS.config).replace("home: '/'", "home: '/dashboard'")
+    writeFileSync(join(root, INSTALL_PATHS.config), edited)
+    const result = await runInstaller(installer, {
+      projectRoot: root,
+      answers: { providers: 'github,apple' },
+    })
+    expect(read(root, INSTALL_PATHS.config)).toBe(edited)
+    const warnings = result.messages.filter((m) => m.level === 'warn').map((m) => m.message)
+    expect(warnings).toHaveLength(2)
+    expect(warnings[0]).toContain("env.optional('GITHUB_CLIENT_ID')")
+    expect(warnings[1]).toContain("env.optional('APPLE_PRIVATE_KEY')")
+    // A provider the edited file already has needs nothing.
+    const again = await runInstaller(installer, {
+      projectRoot: root,
+      answers: { providers: 'google' },
+    })
+    expect(again.messages.filter((m) => m.level === 'warn')).toEqual([])
+  })
+
   it('a dry run writes nothing', async () => {
     const root = project()
     const result = await runInstaller(installer, { projectRoot: root, dryRun: true })
