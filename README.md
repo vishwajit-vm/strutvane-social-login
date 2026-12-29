@@ -1,5 +1,9 @@
 # @strutvane/social-login
 
+[![npm](https://img.shields.io/npm/v/@strutvane/social-login)](https://www.npmjs.com/package/@strutvane/social-login)
+
+**npm:** [`@strutvane/social-login`](https://www.npmjs.com/package/@strutvane/social-login) · **Changelog:** [CHANGELOG.md](CHANGELOG.md) · **Docs:** [strutvane-docs.vercel.app](https://strutvane-docs.vercel.app/)
+
 **"Sign in with Google / Microsoft / GitHub / Apple" for Strutvane apps**: Laravel Socialite for TypeScript, with the security rules built in instead of left to you.
 
 > **Status:** works with `@strutvane/framework` 0.3, 0.4 and 0.5; its tests run against 0.5.0 (npm). Releases before `0.3.0` only accept framework 0.2. See `RELEASE-READINESS.md`.
