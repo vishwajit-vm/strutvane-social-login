@@ -8,7 +8,7 @@ Project memory for Claude Code in this repository. Keep it short, accurate and c
 
 ## What this repo is
 
-"Sign in with Google / Microsoft / GitHub / Apple" for Strutvane apps (Laravel Socialite). An **add-on**: depends only on `@strutvane/framework` (peer `^0.3.0 || ^0.4.0 || ^0.5.0` + dev `0.5.0`) through its public subpaths, never on `@strutvane/auth` or any other add-on. The identity side is reached only through the `SocialAccounts` contract (`SocialAccountsToken`).
+"Sign in with Google / Microsoft / GitHub / Apple" for Strutvane apps (Laravel Socialite). An **add-on**: depends only on `@strutvane/framework` (peer `^0.3.0 || ^0.4.0 || ^0.5.0 || ^0.6.0` + dev `0.5.0`) through its public subpaths, never on `@strutvane/auth` or any other add-on. The identity side is reached only through the `SocialAccounts` contract (`SocialAccountsToken`).
 
 ## Status
 
