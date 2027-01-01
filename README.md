@@ -13,7 +13,7 @@
 | Package | `@strutvane/social-login` |
 | Part of | [Strutvane](https://github.com/vishwajit-vm/strutvane), a TypeScript framework for B2B apps in the spirit of Laravel |
 | Needs | Node ≥ 24.3, `@strutvane/framework` `^0.3.0 || ^0.4.0 || ^0.5.0 || ^0.6.0` (peer) |
-| License | MIT |
+| License | MIT © Vishwajit Mall |
 
 > **Do not enable social sign-in together with `@strutvane/auth` yet.** Until the `SocialAccounts` contract moves into `@strutvane/framework` and `@strutvane/auth` binds it itself (finishing the sign-in through auth's own first-factor step, so a second factor is still required), an app that has auth installed has no supported way to connect the two: a hand-written adapter over auth's tables would start sessions outside auth and could skip its second factor. Use this package with your own identity system only, or wait for that release. The planned design is in `NEXT.md`.
 
@@ -226,3 +226,9 @@ The fake enforces single-use codes, `redirect_uri` and PKCE, signs ID tokens wit
 ## How it connects (integration map)
 
 An add-on: it depends only on `@strutvane/framework` (peer) and never imports another add-on. It uses the `http.onRequest` hook (handler `socialLogin.routes`, after `auth.identity`) and container tokens (`SocialAccountsToken`, `EncrypterToken`, `CacheManagerToken`, `LoggerToken`, `ErrorRegistryToken`), and installs itself through `strutvane.installer`.
+
+## Author
+
+Strutvane is created and maintained by **Vishwajit Mall** — [@vishwajitvm](https://github.com/vishwajitvm) · vishwajitmall50@gmail.com
+
+Trademarks: see [TRADEMARKS.md](TRADEMARKS.md).
